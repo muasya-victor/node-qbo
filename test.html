@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuickBooks Integration</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans antialiased">
+    <div class="max-w-md mx-auto my-12 p-8 bg-white rounded-xl shadow-lg">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-2">QuickBooks Integration</h1>
+        <p class="text-center text-gray-600 mb-8">Register / Login to connect</p>
+
+        <!-- Registration/Login Form -->
+        <form id="registerForm" class="space-y-5">
+            <div>
+                <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Name</label>
+                <input 
+                    type="text" 
+                    id="name" 
+                    placeholder="Enter your name"
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+                    required
+                />
+            </div>
+            <div>
+                <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                <input 
+                    type="email" 
+                    id="email" 
+                    placeholder="Enter your email"
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+                    required
+                />
+            </div>
+            <div>
+                <label for="password" class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                <input 
+                    type="password" 
+                    id="password" 
+                    placeholder="Enter your password"
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+                    required
+                />
+            </div>
+            <button 
+                type="submit"
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-200 ease-in-out transform hover:scale-[1.02]"
+            >
+                Register / Login
+            </button>
+        </form>
+
+        <!-- Divider -->
+        <div class="relative my-8">
+            <div class="absolute inset-0 flex items-center">
+                <div class="w-full border-t border-gray-300"></div>
+            </div>
+            <div class="relative flex justify-center text-sm">
+                <span class="px-4 bg-white text-gray-500">OR</span>
+            </div>
+        </div>
+
+        <!-- QuickBooks Connect Button (Initially Hidden) -->
+        <button 
+            id="connectBtn" 
+            class="w-full bg-[#137bbd] hover:bg-[#0e5c8f] text-white font-semibold py-2 px-4 rounded-lg transition duration-200 ease-in-out transform hover:scale-[1.02] hidden"
+        >
+            🔗 Connect to QuickBooks
+        </button>
+
+        <!-- Check Status Button (Initially Hidden) -->
+        <button 
+            id="statusBtn" 
+            class="w-full mt-3 bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-200 ease-in-out transform hover:scale-[1.02] hidden"
+        >
+            📊 Check Connection Status
+        </button>
+
+        <!-- Message Display -->
+        <div id="message" class="mt-6 p-4 rounded-lg hidden"></div>
+
+        <!-- Token Display -->
+        <div id="tokenDisplay" class="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200 hidden">
+            <p class="text-sm font-medium text-gray-700 mb-2">Your JWT Token:</p>
+            <div class="bg-gray-100 p-3 rounded border border-gray-300 overflow-x-auto">
+                <code id="tokenText" class="text-xs break-all"></code>
+            </div>
+            <button 
+                id="copyTokenBtn" 
+                class="mt-2 text-xs bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-1 px-2 rounded transition"
+            >
+                📋 Copy Token
+            </button>
+        </div>
+
+        <!-- Connection Status Display -->
+        <div id="connectionStatus" class="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200 hidden">
+            <p class="text-sm font-medium text-blue-800 mb-2">QuickBooks Connection:</p>
+            <div id="connectionDetails" class="text-sm text-blue-700 space-y-1"></div>
+        </div>
+    </div>
+
+    <script>
+        // Store the JWT token
+        let authToken = null;
+
+        // Helper function to show messages
+        function showMessage(type, text) {
+            const messageDiv = document.getElementById('message');
+            messageDiv.className = `mt-6 p-4 rounded-lg ${type === 'success' ? 'bg-green-100 text-green-800 border border-green-200' : 'bg-red-100 text-red-800 border border-red-200'}`;
+            messageDiv.textContent = text;
+            messageDiv.classList.remove('hidden');
+        }
+
+        // Helper function to hide message
+        function hideMessage() {
+            document.getElementById('message').classList.add('hidden');
+        }
+
+        // Handle Registration/Login form submission
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            hideMessage();
+
+            const name = document.getElementById('name').value;
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const connectBtn = document.getElementById('connectBtn');
+            const statusBtn = document.getElementById('statusBtn');
+            const tokenDisplay = document.getElementById('tokenDisplay');
+            const tokenText = document.getElementById('tokenText');
+
+            try {
+                // First try to login
+                const loginResponse = await fetch('http://localhost:3000/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                if (loginResponse.ok) {
+                    // Login successful
+                    const data = await loginResponse.json();
+                    authToken = data.access_token;
+
+                    showMessage('success', `Welcome back, ${data.user.name || data.user.email}!`);
+                    
+                    // Show the token
+                    tokenText.textContent = authToken;
+                    tokenDisplay.classList.remove('hidden');
+                    
+                    // Show buttons
+                    connectBtn.classList.remove('hidden');
+                    statusBtn.classList.remove('hidden');
+                    
+                    // Store token
+                    sessionStorage.setItem('authToken', authToken);
+                    
+                } else if (loginResponse.status === 401) {
+                    // Login failed, try to register
+                    const registerResponse = await fetch('http://localhost:3000/auth/register', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, email, password })
+                    });
+
+                    if (registerResponse.ok) {
+                        const data = await registerResponse.json();
+                        authToken = data.access_token;
+
+                        showMessage('success', `Registration successful! Welcome, ${data.user.name || data.user.email}!`);
+                        
+                        // Show the token
+                        tokenText.textContent = authToken;
+                        tokenDisplay.classList.remove('hidden');
+                        
+                        // Show buttons
+                        connectBtn.classList.remove('hidden');
+                        statusBtn.classList.remove('hidden');
+                        
+                        // Store token
+                        sessionStorage.setItem('authToken', authToken);
+                        
+                    } else {
+                        const error = await registerResponse.json();
+                        showMessage('error', error.message || 'Registration failed');
+                    }
+                } else {
+                    const error = await loginResponse.json();
+                    showMessage('error', error.message || 'Login failed');
+                }
+            } catch (error) {
+                showMessage('error', 'Error connecting to server. Make sure your backend is running.');
+                console.error('Error:', error);
+            }
+        });
+
+        // Handle QuickBooks connection - WITH TOKEN IN URL
+        document.getElementById('connectBtn').addEventListener('click', function() {
+            if (!authToken) {
+                alert('Please register/login first');
+                return;
+            }
+            
+            // Store token for after redirect
+            sessionStorage.setItem('authToken', authToken);
+            
+            // Redirect with token in query parameter
+            window.location.href = `http://localhost:3000/auth/quickbooks?token=${encodeURIComponent(authToken)}`;
+        });
+
+        // Handle Check Status button
+        document.getElementById('statusBtn').addEventListener('click', async function() {
+            if (!authToken) {
+                showMessage('error', 'No authentication token found');
+                return;
+            }
+
+            try {
+                // Use token in query parameter for status check too
+                const response = await fetch(`http://localhost:3000/auth/quickbooks/status?token=${encodeURIComponent(authToken)}`);
+
+                if (response.ok) {
+                    const status = await response.json();
+                    const connectionDiv = document.getElementById('connectionStatus');
+                    const connectionDetails = document.getElementById('connectionDetails');
+                    
+                    if (status.connected) {
+                        connectionDetails.innerHTML = `
+                            <p>✅ <span class="font-medium">Connected:</span> Yes</p>
+                            <p>🏢 <span class="font-medium">Company ID:</span> ${status.realmId}</p>
+                            <p>⏰ <span class="font-medium">Expires:</span> ${new Date(status.expiresAt).toLocaleString()}</p>
+                        `;
+                    } else {
+                        connectionDetails.innerHTML = '<p>❌ Not connected to QuickBooks yet</p>';
+                    }
+                    
+                    connectionDiv.classList.remove('hidden');
+                } else {
+                    showMessage('error', 'Failed to fetch connection status');
+                }
+            } catch (error) {
+                showMessage('error', 'Error checking connection status');
+                console.error('Error:', error);
+            }
+        });
+
+        // Copy token to clipboard
+        document.getElementById('copyTokenBtn').addEventListener('click', function() {
+            const tokenText = document.getElementById('tokenText').textContent;
+            navigator.clipboard.writeText(tokenText).then(() => {
+                const btn = document.getElementById('copyTokenBtn');
+                const originalText = btn.textContent;
+                btn.textContent = '✅ Copied!';
+                setTimeout(() => {
+                    btn.textContent = originalText;
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy:', err);
+            });
+        });
+
+        // Check for token in session storage (after redirect back from QuickBooks)
+        window.addEventListener('load', async function() {
+            const storedToken = sessionStorage.getItem('authToken');
+            
+            // Check URL parameters for OAuth callback
+            const urlParams = new URLSearchParams(window.location.search);
+            const qbStatus = urlParams.get('qb');
+            
+            if (qbStatus === 'connected') {
+                showMessage('success', '✅ QuickBooks connected successfully!');
+                // Clean up URL
+                window.history.replaceState({}, document.title, window.location.pathname);
+            } else if (qbStatus === 'error') {
+                showMessage('error', '❌ Failed to connect QuickBooks');
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
+            
+            if (storedToken) {
+                authToken = storedToken;
+                document.getElementById('tokenText').textContent = authToken;
+                document.getElementById('tokenDisplay').classList.remove('hidden');
+                document.getElementById('connectBtn').classList.remove('hidden');
+                document.getElementById('statusBtn').classList.remove('hidden');
+                
+                // Check connection status automatically
+                setTimeout(() => {
+                    document.getElementById('statusBtn').click();
+                }, 500);
+            }
+        });
+    </script>
+</body>
+</html>
